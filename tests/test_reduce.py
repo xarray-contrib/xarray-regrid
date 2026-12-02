@@ -217,6 +217,55 @@ def test_min(dummy_lc_data, dummy_target_grid):
     )
 
 
+@pytest.mark.filterwarnings("error:No fill_value is provided")
+def test_stat_float_dataset_with_default_fill(
+    dummy_lc_data, oversized_dummy_target_grid
+):
+    data = dummy_lc_data.astype("float32")
+    actual = data.regrid.stat(oversized_dummy_target_grid, "sum")
+    expected = data.regrid.stat(oversized_dummy_target_grid, "sum", fill_value=np.nan)
+
+    xr.testing.assert_identical(actual, expected)
+    assert actual["lc"].isnull().any()
+    assert actual["lc"].notnull().any()
+
+
+def test_stat_mixed_dataset_warns_for_integer_default_fill(dummy_lc_data):
+    data = dummy_lc_data.assign(fraction=dummy_lc_data["lc"].astype("float32") / 2)
+    # The outer bins contain source samples, but their centers lie outside the grid.
+    target = Grid(
+        north=41, east=41, south=-1, west=-1, resolution_lat=6, resolution_lon=6
+    ).create_regridding_dataset()
+
+    with pytest.warns(UserWarning, match="No fill_value is provided"):
+        actual = data.regrid.stat(target, "sum")
+    with pytest.warns(UserWarning, match="No fill_value is provided"):
+        expected_lc = data["lc"].regrid.stat(target, "sum")
+    expected = xr.Dataset(
+        {"lc": expected_lc, "fraction": data["fraction"].regrid.stat(target, "sum")},
+        attrs=data.attrs,
+    )
+
+    xr.testing.assert_identical(actual, expected)
+
+
+@pytest.mark.parametrize("dataarray", [False, True], ids=["dataset", "dataarray"])
+@pytest.mark.filterwarnings("error:No fill_value is provided")
+def test_stat_timedelta_keeps_nat_padding(
+    dummy_lc_data, oversized_dummy_target_grid, dataarray
+):
+    data = dummy_lc_data.astype("timedelta64[h]")
+    if dataarray:
+        data = data["lc"]
+    actual = data.regrid.stat(oversized_dummy_target_grid, "sum")
+    if not dataarray:
+        actual = actual["lc"]
+
+    assert np.issubdtype(actual.dtype, np.timedelta64)
+    assert actual.isnull().any()
+    assert actual.notnull().any()
+
+
 def test_var(dummy_lc_data, dummy_target_grid):
     expected_data = np.array(
         [
