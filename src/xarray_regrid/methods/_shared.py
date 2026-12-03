@@ -60,7 +60,13 @@ def restore_properties(
 
         if (~covered).any():
             if fill_value is None:
-                if np.issubdtype(result.dtype, np.integer):
+                dtypes = (
+                    (var.dtype for var in result.data_vars.values())
+                    if isinstance(result, xr.Dataset)
+                    else (result.dtype,)
+                )
+                # NumPy's integer hierarchy also includes timedelta dtypes.
+                if any(dtype.kind in {"i", "u"} for dtype in dtypes):
                     msg = (
                         "No fill_value is provided; data will be cast to "
                         "floating point dtype to be able to use NaN for missing values."
