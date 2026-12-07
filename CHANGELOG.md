@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+Fixed:
+ - Accept DataArray target grids consistently, including unnamed targets with a time coordinate, and reflect this in type annotations and docstrings ([#64](https://github.com/xarray-contrib/xarray-regrid/issues/64)).
+
 Changed:
  - Supported Python versions are now 3.12, 3.13, 3.14 and 3.15. Python 3.10 and 3.11 are no longer supported.
  - Updated GitHub Actions to their latest versions.
