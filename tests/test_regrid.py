@@ -304,3 +304,38 @@ class TestCoordOrder:
         )
         assert_array_equal(ds_regrid["latitude"], sample_grid_ds["latitude"])
         assert_array_equal(ds_regrid["longitude"], sample_grid_ds["longitude"])
+
+
+@pytest.mark.parametrize("pole", ["north", "south"])
+def test_conservative_polar_cell_weighting(pole):
+    """Conservative regridding should preserve polar cell area weights."""
+    lat = np.arange(-89.5, 90, 1.0)
+    lon = np.arange(0.5, 360, 1.0)
+
+    values = np.zeros((lat.size, lon.size))
+    source_index = -1 if pole == "north" else 0
+    target_index = -1 if pole == "north" else 0
+    values[source_index, :] = 1.0
+
+    source = xr.DataArray(
+        values,
+        coords={"lat": lat, "lon": lon},
+        dims=("lat", "lon"),
+    )
+
+    target = xr.Dataset(
+        coords={
+            "lat": np.arange(-89, 90, 2.0),
+            "lon": np.arange(1, 360, 2.0),
+        }
+    )
+
+    result = source.regrid.conservative(target)
+
+    expected = (1 - np.sin(np.deg2rad(89))) / (1 - np.sin(np.deg2rad(88)))
+
+    np.testing.assert_allclose(
+        result.isel(lat=target_index).mean().item(),
+        expected,
+        rtol=1e-10,
+    )
