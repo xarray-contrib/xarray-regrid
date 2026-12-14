@@ -229,6 +229,7 @@ def format_for_regrid(
     obj: xr.Dataset,
     target: xr.Dataset,
     stats: bool = False,
+    skip_lat_padding: bool = False,
 ) -> xr.Dataset: ...
 
 
@@ -237,6 +238,7 @@ def format_for_regrid(
     obj: xr.DataArray,
     target: xr.Dataset,
     stats: bool = False,
+    skip_lat_padding: bool = False,
 ) -> xr.DataArray: ...
 
 
@@ -244,10 +246,24 @@ def format_for_regrid(
     obj: xr.DataArray | xr.Dataset,
     target: xr.Dataset,
     stats: bool = False,
+    skip_lat_padding: bool = False,
 ) -> xr.DataArray | xr.Dataset:
-    """Apply any pre-formatting to the input dataset to prepare for regridding.
-    Currently handles padding of spherical geometry if lat/lon coordinates can
-    be inferred and the domain size requires boundary padding.
+    """Apply pre-formatting to the input dataset before regridding.
+
+    Currently handles padding of spherical geometry when latitude and
+    longitude coordinates can be inferred and the domain requires
+    boundary padding.
+
+    Parameters
+    ----------
+    obj : xr.DataArray or xr.Dataset
+        The source data.
+    target : xr.Dataset
+        The target grid.
+    stats : bool, default False
+        Skip latitude formatting for statistical regridding methods.
+    skip_lat_padding : bool, default False
+        Skip automatic pole padding while retaining latitude coordinate ordering.
     """
     # Special-cased coordinates with accepted names and formatting function
     coord_handlers: dict[str, CoordHandler] = {
@@ -255,8 +271,7 @@ def format_for_regrid(
         "lon": {"names": ["lon", "longitude"], "func": format_lon},
     }
 
-    # Latitude padding adds a duplicate value which will undesirably
-    # alter statistical aggregations
+    # Statistical methods do not require latitude formatting.
     if stats:
         coord_handlers.pop("lat")
 
@@ -273,7 +288,10 @@ def format_for_regrid(
         # Make sure formatted coords are sorted
         result = ensure_monotonic(result, coord)
         target = ensure_monotonic(target, coord)
-        result = coord_handlers[coord_type]["func"](result, target, formatted_coords)
+        if not (coord_type == "lat" and skip_lat_padding):
+            result = coord_handlers[coord_type]["func"](
+                result, target, formatted_coords
+            )
 
         # Coerce back to a single chunk if that's what was passed
         if isinstance(obj, xr.DataArray) and len(obj.chunksizes.get(coord, ())) == 1:
