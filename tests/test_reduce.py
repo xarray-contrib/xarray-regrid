@@ -111,11 +111,30 @@ def test_most_common(dummy_lc_data, dummy_target_grid):
 
 
 def test_least_common(dummy_lc_data, dummy_target_grid):
-    # Currently just test if the method runs: code is 99% the same as most_common
-    dummy_lc_data["lc"].regrid.least_common(
+    # Labels absent from a cell must not be selected.
+    expected_data = np.array(
+        [
+            [2, 2, 0, 0, 0, 0],
+            [0, 2, 2, 0, 0, 0],
+            [0, 0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0, 0],
+            [3, 0, 0, 0, 0, 1],
+        ],
+        dtype="uint8",
+    )
+    input_data_int = dummy_lc_data["lc"].astype("uint8")
+
+    regrid_result = input_data_int.regrid.least_common(
         dummy_target_grid,
         values=EXP_LABELS,
     )
+    xr.testing.assert_equal(
+        regrid_result,
+        make_expected_ds(expected_data)["lc"],
+    )
+
+    assert regrid_result.dtype == input_data_int.dtype
 
 
 def test_oversized_most_common(dummy_lc_data, oversized_dummy_target_grid):
