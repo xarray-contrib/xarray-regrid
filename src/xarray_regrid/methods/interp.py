@@ -37,7 +37,9 @@ def interp_regrid(
         Regridded input dataset
     """
     coord_names = set(target_ds.coords).intersection(set(data.coords))
-    coords = {name: target_ds[name] for name in coord_names}
+    # interp can reuse the target variables. Keep the attribute updates below
+    # local to the result without copying the coordinate values.
+    coords = {name: target_ds[name].copy(deep=False) for name in coord_names}
     coord_attrs = {coord: data[coord].attrs for coord in coord_names}
 
     interped = data.interp(

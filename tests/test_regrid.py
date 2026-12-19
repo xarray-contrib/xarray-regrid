@@ -137,6 +137,19 @@ def test_conservative_nans(
 
 
 @pytest.mark.parametrize("method", ["linear", "nearest", "cubic"])
+def test_interp_preserves_target_coords(method):
+    source = xr.DataArray([0, 1, 2, 3], coords={"x": [0, 1, 2, 3]}, dims="x")
+    source.x.attrs["long_name"] = "source position"
+    target = xr.Dataset(coords={"x": [0.5, 1.5, 2.5]})
+    original = target.copy(deep=True)
+
+    result = getattr(source.regrid, method)(target)
+
+    xr.testing.assert_identical(target, original)
+    assert result.x.attrs == source.x.attrs
+
+
+@pytest.mark.parametrize("method", ["linear", "nearest", "cubic"])
 def test_attrs_dataarray(sample_input_data, sample_grid_ds, method):
     regridder = getattr(sample_input_data["d2m"].regrid, method)
     da_regrid = regridder(sample_grid_ds)
