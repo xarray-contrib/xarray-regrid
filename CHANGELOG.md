@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+Fixed:
+ - `regrid.most_common` and `regrid.least_common` now work with descending latitude and with unnamed DataArrays ([#84](https://github.com/xarray-contrib/xarray-regrid/issues/84)).
+
 Changed:
  - Supported Python versions are now 3.12, 3.13, 3.14 and 3.15. Python 3.10 and 3.11 are no longer supported.
  - Updated GitHub Actions to their latest versions.

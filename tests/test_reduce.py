@@ -199,6 +199,30 @@ def test_coord_order_reversed(dummy_lc_data, dummy_target_grid, coord, dataarray
     assert_array_equal(ds_regrid["longitude"], dummy_target_grid["longitude"])
 
 
+@pytest.mark.parametrize("coord", ["latitude", "longitude"])
+@pytest.mark.parametrize("method", ["most_common", "least_common"])
+def test_mode_reversed_input_coords(dummy_lc_data, dummy_target_grid, coord, method):
+    expected = getattr(dummy_lc_data["lc"].regrid, method)(
+        dummy_target_grid, values=EXP_LABELS
+    )
+    reversed_data = dummy_lc_data["lc"].isel({coord: slice(None, None, -1)})
+    result = getattr(reversed_data.regrid, method)(dummy_target_grid, values=EXP_LABELS)
+    xr.testing.assert_identical(result, expected)
+
+
+def test_most_common_unnamed_dataarray(dummy_lc_data, dummy_target_grid):
+    expected = dummy_lc_data["lc"].regrid.most_common(
+        dummy_target_grid, values=EXP_LABELS
+    )
+    result = (
+        dummy_lc_data["lc"]
+        .rename(None)
+        .regrid.most_common(dummy_target_grid, values=EXP_LABELS)
+    )
+    assert result.name is None
+    xr.testing.assert_identical(result, expected.rename(None))
+
+
 def test_min(dummy_lc_data, dummy_target_grid):
     expected_data = np.array(
         [
