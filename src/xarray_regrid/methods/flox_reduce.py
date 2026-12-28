@@ -150,7 +150,9 @@ def compute_mode(
     Returns:
         xarray.DataArray with regridded categorical data.
     """
-    array_name = data.name if data.name is not None else "DATA_NAME"
+    original_name = data.name
+    array_name = original_name if original_name is not None else "DATA_NAME"
+    data = data.rename(array_name)  # flox can't group by an unnamed array
 
     # Must be categorical data (integers)
     if not np.issubdtype(data.dtype, np.integer):
@@ -164,6 +166,8 @@ def compute_mode(
     coords = utils.common_coords(data, target_ds, remove_coord=time_dim)
     target_coords = xr.Dataset(target_ds.coords)  # stores coords for reindexing later
     sorted_target_coords = target_coords.sortby(coords)
+    for coord in coords:
+        data = utils.ensure_monotonic(data, coord)
 
     bounds = tuple(
         construct_intervals(sorted_target_coords[coord].to_numpy()) for coord in coords
@@ -184,4 +188,4 @@ def compute_mode(
 
     result = restore_properties(result, data, target_ds, coords, fill_value)
     result = result.reindex_like(target_coords, copy=False)
-    return result
+    return result.rename(original_name)
