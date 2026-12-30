@@ -1,8 +1,13 @@
+import importlib.util
+
 import numpy as np
+import pytest
 import xarray as xr
 
 import xarray_regrid
 from xarray_regrid.utils import format_for_regrid
+
+HAS_DASK = importlib.util.find_spec("dask") is not None
 
 
 def test_covered():
@@ -218,6 +223,7 @@ def test_stats():
     assert (formatted.longitude.diff("longitude") == 1).all()
 
 
+@pytest.mark.skipif(not HAS_DASK, reason="dask required")
 def test_maintain_single_chunk():
     dx_source = 2
     source = xarray_regrid.Grid(

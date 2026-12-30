@@ -6,6 +6,11 @@ import xarray as xr
 from numpy.testing import assert_array_equal
 
 try:
+    import dask.array as da
+except ImportError:
+    da = None
+
+try:
     import xesmf
 except ImportError:
     xesmf = None
@@ -20,20 +25,42 @@ CDO_FILES = {
     "conservative": DATA_PATH / "cdo_conservative_64b.nc",
 }
 
-CHUNK_SCHEMES = [{}, {"time": 1}, {"longitude": 100, "latitude": 100}]
+_DASK_MARK = pytest.mark.skipif(da is None, reason="dask required")
+
+CHUNK_SCHEMES = [
+    pytest.param(None, id="numpy"),
+    pytest.param({}, marks=_DASK_MARK, id="dask-single"),
+    pytest.param({"time": 1}, marks=_DASK_MARK, id="dask-time"),
+    pytest.param(
+        {"longitude": 100, "latitude": 100},
+        marks=_DASK_MARK,
+        id="dask-spatial",
+    ),
+]
+
+
+def _prepare_chunks(
+    obj: xr.DataArray | xr.Dataset,
+    chunks: dict[str, int] | None,
+) -> xr.DataArray | xr.Dataset:
+    if chunks is None:
+        return obj.compute()
+    return obj.chunk(chunks)
 
 
 @pytest.fixture(scope="session")
 def sample_input_data() -> xr.Dataset:
     ds = xr.open_dataset(DATA_PATH / "era5_2m_dewpoint_temperature_2000_monthly.nc")
-    # Convert to dask so regridding is lazy for attr-only tests
-    return ds.compute().chunk()
+    # Convert to dask when available so regridding is lazy for attr-only tests
+    ds_loaded = ds.compute()
+    return ds_loaded.chunk() if da is not None else ds_loaded
 
 
 @pytest.fixture(scope="session")
 def conservative_input_data() -> xr.Dataset:
     ds = xr.open_dataset(DATA_PATH / "era5_total_precipitation_2020_monthly.nc")
-    return ds.compute().chunk()
+    ds_loaded = ds.compute()
+    return ds_loaded.chunk() if da is not None else ds_loaded
 
 
 @pytest.fixture(scope="session")
@@ -78,7 +105,7 @@ def test_basic_regridders_ds(
     sample_input_data, sample_grid_ds, cdo_comparison_data, method, chunks
 ):
     """Test the dataset regridders (except conservative)."""
-    regridder = getattr(sample_input_data.chunk(chunks).regrid, method)
+    regridder = getattr(_prepare_chunks(sample_input_data, chunks).regrid, method)
     ds_regrid = regridder(sample_grid_ds)
     ds_cdo = cdo_comparison_data[method]
     xr.testing.assert_allclose(ds_regrid, ds_cdo, rtol=0.002, atol=2e-5)
@@ -90,7 +117,9 @@ def test_basic_regridders_da(
     sample_input_data, sample_grid_ds, cdo_comparison_data, method, chunks
 ):
     """Test the dataarray regridders (except conservative)."""
-    regridder = getattr(sample_input_data["d2m"].chunk(chunks).regrid, method)
+    regridder = getattr(
+        _prepare_chunks(sample_input_data["d2m"], chunks).regrid, method
+    )
     da_regrid = regridder(sample_grid_ds)
     da_cdo = cdo_comparison_data[method]["d2m"]
     xr.testing.assert_allclose(da_regrid, da_cdo, rtol=0.002, atol=2e-5)
@@ -103,7 +132,7 @@ def test_conservative_regridder(
     cdo_comparison_data,
     chunks,
 ):
-    input_data = conservative_input_data.chunk(chunks)
+    input_data = _prepare_chunks(conservative_input_data, chunks)
     ds_regrid = input_data.regrid.conservative(
         conservative_sample_grid, latitude_coord="latitude"
     )
@@ -226,15 +255,16 @@ def test_conservative_output_chunks():
     result = data.regrid.conservative(target)
     assert result.chunks is None
 
-    # Dask input with unspecified output chunks should match the input chunks
-    result = data.chunk({"x": 2, "y": 2}).regrid.conservative(target)
-    assert result.chunks == ((2, 2), (2, 2))
+    if da is not None:
+        # Dask input with unspecified output chunks should match the input chunks
+        result = data.chunk({"x": 2, "y": 2}).regrid.conservative(target)
+        assert result.chunks == ((2, 2), (2, 2))
 
-    # Specified output chunks should be respected
-    result = data.chunk({"x": 4, "y": 4}).regrid.conservative(
-        target, output_chunks={"x": 2, "y": 2}
-    )
-    assert result.chunks == ((2, 2), (2, 2))
+        # Specified output chunks should be respected
+        result = data.chunk({"x": 4, "y": 4}).regrid.conservative(
+            target, output_chunks={"x": 2, "y": 2}
+        )
+        assert result.chunks == ((2, 2), (2, 2))
 
 
 @pytest.mark.skipif(xesmf is None, reason="xesmf required")
